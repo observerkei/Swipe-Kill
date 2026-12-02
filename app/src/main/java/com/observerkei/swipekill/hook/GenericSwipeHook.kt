@@ -95,7 +95,7 @@ object GenericSwipeHook {
         }
         val homes = _root_ide_package_.com.observerkei.swipekill.hook.OpenCards.homePackages()
         for (pkg in cards.values.toSet()) {
-            if (pkg == "android" || pkg == "com.observerkei.swipekill" || pkg == "com.android.systemui" ||
+            if (pkg == "android" || pkg == "com.android.systemui" ||
                 pkg in homes
             ) {
                 Logger.info("GenericSwipeHook", "Clear all: skip system package=$pkg")
@@ -192,7 +192,7 @@ object GenericSwipeHook {
             )
             return
         }
-        if (pkg == "android" || pkg == "com.observerkei.swipekill" || pkg == "com.android.systemui") {
+        if (pkg == "android" || pkg == "com.android.systemui") {
             Logger.info("GenericSwipeHook", "Skip system package=$pkg")
             return
         }
