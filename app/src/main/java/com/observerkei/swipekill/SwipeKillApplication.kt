@@ -2,6 +2,7 @@ package com.observerkei.swipekill
 
 import android.app.Application
 import com.observerkei.swipekill.config.ConfigStore
+import com.observerkei.swipekill.config.HookSync
 import com.observerkei.swipekill.util.Logger
 import com.observerkei.swipekill.util.ThemeHelper
 
@@ -14,5 +15,8 @@ class SwipeKillApplication : Application() {
 
         // Apply saved theme as early as possible
         ThemeHelper.applySaved(this)
+
+        // Hook keeps its config in memory: let it pull the applied config once at app start
+        HookSync.request(this)
     }
 }

@@ -30,7 +30,7 @@ Scope: `android` (System Framework) and the module itself. Everything runs in `s
 |------|-------|---------|
 | `GenericSwipeHook` | `ActivityTaskManagerService.removeTask` | A card was swiped away |
 | `GenericSwipeHook` | `ActivityTaskManagerService.removeAllVisibleRecentTasks` | "Clear all" |
-| `ForegroundMonitorHook` | ATMS `setResumed*` / `setFocusedTask` / `resumeTop*` | The app came back, cancel its pending kill |
+| `ForegroundMonitorHook` | ATMS `startActivit*` (+ `LocalService`) | An app is opened again: the package of the started Intent has its pending kill cancelled |
 | `HookEntry` | `ModuleStatus.isXposedActive` in the module app | Lets the UI show "Module Enable" |
 
 `removeTask` only receives a taskId, and the task is gone right after the call. So before
@@ -40,18 +40,22 @@ the Recents list.
 
 - Swipe: the swiped taskId is looked up in that list. Package not found → skip. Another card of
   the same package still open → skip. Otherwise it is the last card and goes on to kill.
-- Clear all: every package in the list goes to kill, except the module, SystemUI and home
+- Clear all: every package in the list goes to kill, except SystemUI and home
   (launcher) apps.
 
 ### Kill (`core/`)
 
 - `KillScheduler`: skips system apps, ignores a package that is already pending, checks
   `KillPolicy`, then waits `killDelayMs`. `ForegroundMonitorHook` can cancel it in that window.
+  When the delay is over the open cards are read once more: if the package has a card again
+  (the app was opened again), the kill is dropped as a second safety net.
   The policy is checked again right before executing.
 - `KillPolicy`: module enabled, then `WHITELIST` → kill apps **not** in the list,
   `BLACKLIST` → kill only apps in the list. System apps are always protected (`SystemAppGuard`).
 - `RootKillExecutor`: calls `IActivityManager.forceStopPackage` inside `system_server` (no su
   needed). `su` is only a fallback and normally unavailable there.
+- The module may kill itself. The kill-count notify to its own provider is skipped for it, because
+  that call would start the process that was just stopped.
 
 ### Configuration
 
@@ -62,9 +66,12 @@ The UI edits a **draft**; the hook only ever uses the **applied** snapshot.
 - Ticking apps, switching the work mode or the Logging menu item only changes the draft. The
   **Apply** button appears while draft ≠ applied. Apply copies draft → applied and bumps the
   version, together with a snapshot of kill counts.
-- The hook reads the applied snapshot on every kill decision (`HookConfigCache`): first
-  `ConfigProvider` (`content://com.observerkei.swipekill.config`), then the module's prefs directly. The
-  result lives in `HookRuntimeState` (memory of `system_server`).
+- The hook keeps the config in memory (`HookRuntimeState`) and in `/data/misc/com.observerkei.swipekill/swipekill_config.json`
+  (restored at boot). Kill decisions only read memory: the APK is never started to read the config.
+- The APK asks the hook to reload with a broadcast (`HookSync`, signature permission) at app start and
+  after every Apply. `ConfigSync` (registered inside `system_server`) then reads the applied snapshot
+  from `ConfigProvider` once, saves it and mirrors its kill counts back into the running APK. Only if
+  nothing was ever saved, the first kill decision reads the provider once.
 - Pull-to-refresh makes the hook side win: the applied snapshot overwrites the draft, so the list,
   work mode toggle and Logging item show what the hook is really using, and Apply disappears.
 - Logging (menu → Logging) gates `debug` and `info` logs, in the app and in the hook once applied.
@@ -73,10 +80,14 @@ The UI edits a **draft**; the hook only ever uses the **applied** snapshot.
 
 ### Kill counts
 
-Counted in `HookRuntimeState` (memory, lost on reboot). After each kill the hook inserts into
-`KillStatsProvider`, which fills the app's in-memory `KillStatsStore` for the badge in the list.
+Counted in `HookRuntimeState` (memory, lost on reboot, the hook is the source of truth). After each kill
+the hook inserts into `KillStatsProvider`, which fills the app's in-memory `KillStatsStore` for the
+badge in the list; on every sync the hook sends all counts again.
 
 ### App list (`ui/`, `data/`)
+
+The hook config is pulled once when the screen model is created (app start); after that only
+pull-to-refresh pulls, so returning to the app or importing a config never overwrites the draft.
 
 User apps only; system apps are never listed. Selected (applied) apps sort first. Icons use the
 launcher-style `getActivityIcon`, so icon-pack modules (e.g. GlobalIconPack) can replace them.
@@ -84,10 +95,10 @@ launcher-style `getActivityIcon`, so icon-pack modules (e.g. GlobalIconPack) can
 ## Project layout
 
 ```
-config/  ModuleConfig, ConfigStore, ConfigRepository, ConfigProvider, ConfigCodec, KillStatsProvider
+config/  ModuleConfig, ConfigStore, ConfigRepository, ConfigProvider, ConfigCodec, HookSync, KillStatsProvider
 core/    KillScheduler, KillPolicy, RootKillExecutor, SystemAppGuard, KillStatsStore, PendingKill
 hook/    HookEntry, HookInstaller, GenericSwipeHook, OpenCards, ForegroundMonitorHook,
-         HookConfigCache, HookRuntimeState
+         ConfigSync, HookConfigCache, HookRuntimeState
 ui/      MainActivity, AppListViewModel, AppListAdapter
 data/    AppRepository, AppInfo
 util/    Logger, ModuleStatus, ThemeHelper

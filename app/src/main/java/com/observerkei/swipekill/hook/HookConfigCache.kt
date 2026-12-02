@@ -6,20 +6,74 @@ import com.observerkei.swipekill.config.ModuleConfig
 import com.observerkei.swipekill.util.Logger
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Loads the last Apply snapshot into [HookRuntimeState] (memory).
- * Kill decisions always use HookRuntimeState — APK does not need to be running.
+ * Keeps the last Apply snapshot in [HookRuntimeState] (memory) and in a file written by system_server.
+ * Kill decisions only read memory, so the APK is never started to read the config.
+ * The APK asks for a reload by broadcast (see [ConfigSync]); [refresh] is that reload.
  */
 object HookConfigCache {
+
+    private val SAVE_FILE = File("/data/misc/com.observerkei.swipekill/swipekill_config.json")
+
+    @Volatile
+    private var loaded = false
 
     private val CONFIG_URI: Uri =
         Uri.parse("content://com.observerkei.swipekill.config/config")
 
     fun get(): ModuleConfig {
-        refresh()
+        // Only the very first read (nothing saved yet) goes to the APK
+        if (!loaded) refresh()
         return HookRuntimeState.getConfig()
+    }
+
+    /** Boot: restore the config saved by the last sync, no APK needed. */
+    fun loadSaved() {
+        try {
+            if (!SAVE_FILE.exists()) return
+            val o = JSONObject(SAVE_FILE.readText())
+            val packages = mutableSetOf<String>()
+            val arr = o.optJSONArray("selectedPackages")
+            if (arr != null) for (i in 0 until arr.length()) packages.add(arr.getString(i))
+            val config = ModuleConfig(
+                enabled = o.optBoolean("enabled", true),
+                workMode = try {
+                    ModuleConfig.WorkMode.valueOf(o.optString("workMode"))
+                } catch (_: Exception) {
+                    ModuleConfig.WorkMode.WHITELIST
+                },
+                selectedPackages = packages,
+                killDelayMs = o.optLong("killDelayMs", ModuleConfig.DEFAULT_DELAY_MS),
+                loggingEnabled = o.optBoolean("loggingEnabled", false),
+                configVersion = o.optLong("configVersion", 0L)
+            )
+            HookRuntimeState.setConfig(config)
+            loaded = true
+            Logger.info("ConfigHook", "Restored saved config selected=${packages.size}")
+        } catch (t: Throwable) {
+            Logger.debug("ConfigHook", "Restore failed: ${t.message}")
+        }
+    }
+
+    private fun save(config: ModuleConfig) {
+        try {
+            val o = JSONObject()
+                .put("enabled", config.enabled)
+                .put("workMode", config.workMode.name)
+                .put("selectedPackages", JSONArray(config.selectedPackages.toList()))
+                .put("killDelayMs", config.killDelayMs)
+                .put("loggingEnabled", config.loggingEnabled)
+                .put("configVersion", config.configVersion)
+            SAVE_FILE.parentFile?.mkdirs()
+            val tmp = File(SAVE_FILE.path + ".tmp")
+            tmp.writeText(o.toString())
+            tmp.renameTo(SAVE_FILE)
+        } catch (t: Throwable) {
+            Logger.debug("ConfigHook", "Save failed: ${t.message}")
+        }
     }
 
     fun update(config: ModuleConfig) {
@@ -33,10 +87,10 @@ object HookConfigCache {
 
             val fromProvider = queryProvider(app)
             if (fromProvider != null) {
+                // Kill counts stay as the hook has them; the hook is their source of truth
                 HookRuntimeState.setConfig(fromProvider.first)
-                if (fromProvider.second != null) {
-                    HookRuntimeState.replaceKillCounts(fromProvider.second!!)
-                }
+                loaded = true
+                save(fromProvider.first)
                 Logger.info(
                     "ConfigHook",
                     "Loaded Apply snapshot via Provider mode=${fromProvider.first.workMode} " +
@@ -49,9 +103,8 @@ object HookConfigCache {
             val fromPrefs = readAppliedPrefs(app)
             if (fromPrefs != null) {
                 HookRuntimeState.setConfig(fromPrefs.first)
-                if (fromPrefs.second != null) {
-                    HookRuntimeState.replaceKillCounts(fromPrefs.second!!)
-                }
+                loaded = true
+                save(fromPrefs.first)
                 Logger.info(
                     "ConfigHook",
                     "Loaded Apply snapshot via Prefs mode=${fromPrefs.first.workMode} " +

@@ -16,9 +16,17 @@ object OpenCards {
     private const val MAX_TASKS = 100
     private const val INVALID_DISPLAY = -1
 
+    @Volatile
+    private var lastService: Any? = null
+
+    /** True when [packageName] owns an open card right now (e.g. re-entered after its card was removed). */
+    fun isOpen(packageName: String): Boolean =
+        query(lastService)?.containsValue(packageName) == true
+
     /** Null when the list could not be read; callers then keep the original behavior. */
     fun query(service: Any?): Map<Int, String>? {
         if (service == null) return null
+        lastService = service
         val token = Binder.clearCallingIdentity()
         try {
             val method = service.javaClass.methods

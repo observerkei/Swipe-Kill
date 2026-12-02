@@ -64,6 +64,7 @@ object GenericSwipeHook {
                 try {
                     module.hook(method).intercept(object : XposedInterface.Hooker {
                         override fun intercept(chain: XposedInterface.Chain): Any? {
+                            ConfigSync.ensureRegistered()
                             // Read all open cards BEFORE they are destroyed
                             val cards = _root_ide_package_.com.observerkei.swipekill.hook.OpenCards.query(chain.thisObject)
                             val result = chain.proceed()
@@ -134,6 +135,7 @@ object GenericSwipeHook {
                                 atmsInstance = thisObj
                             }
                             val args = chain.args.toTypedArray()
+                            ConfigSync.ensureRegistered()
                             // Read all open cards BEFORE removeTask destroys the task
                             val taskId = args.firstOrNull { it is Int && (it as Int) > 0 } as? Int
                             val cards = _root_ide_package_.com.observerkei.swipekill.hook.OpenCards.query(thisObj)

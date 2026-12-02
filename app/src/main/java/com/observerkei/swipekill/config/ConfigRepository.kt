@@ -110,6 +110,7 @@ class ConfigRepository(context: Context) {
         if (ok) {
             _config.value = store.read()
             _needsApply.value = false
+            HookSync.request(appContext)
             Logger.info("ConfigUI", "Apply push OK")
         } else {
             Logger.error("ConfigUI", "Apply push FAILED")

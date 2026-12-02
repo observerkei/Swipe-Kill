@@ -59,7 +59,8 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     }
 
     init {
-        loadApplications()
+        // Pull the hook-side config once at start; afterwards only pull-to-refresh pulls
+        refresh()
         // Keep draft in sync when repository loads
         viewModelScope.launch {
             configRepository.config.collect { cfg ->
