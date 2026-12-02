@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Needed to list all installed apps in the management UI -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Custom permission protecting the config ContentProvider -->
+    <permission
+        android:name="com.observerkei.swipekill.permission.ACCESS_CONFIG"
+        android:protectionLevel="signature"
+        android:label="Swipe-Kill config access"
+        android:description="@string/permission_access_config_desc" />
+
+    <uses-permission android:name="com.observerkei.swipekill.permission.ACCESS_CONFIG" />
+
+    <application
+        android:name=".SwipeKillApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SwipeKill"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        tools:targetApi="35">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.SwipeKill">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Cross-process config for the hook (system_server).
+            signature-level permission: only same-signing-key callers (our module + system
+            with shared identity paths) can access. Still verifyCaller() in code.
+        -->
+        <provider
+            android:name=".config.ConfigProvider"
+            android:authorities="com.observerkei.swipekill.config"
+            android:exported="true"
+            android:permission="com.observerkei.swipekill.permission.ACCESS_CONFIG" />
+
+        <provider
+            android:name=".config.KillStatsProvider"
+            android:authorities="com.observerkei.swipekill.stats"
+            android:exported="true"
+            android:directBootAware="true" />
+
+        <!-- Legacy LSPosed metadata (modern modules primarily use META-INF/xposed) -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="@string/xposed_description" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="102" />
+
+    </application>
+</manifest>
