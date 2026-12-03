@@ -42,6 +42,8 @@ class ConfigRepository(context: Context) {
             store.applyToHook(applied, readAppliedCountsFromPrefs())
         }
         val synced = store.read()
+        // Ask the hook for its latest kill counts; they arrive through KillStatsProvider
+        HookSync.request(appContext)
         _config.value = synced
         _needsApply.value = store.isDraftDifferentFromApplied()
         // Merge applied count snapshot into UI memory (hook live counts may already be higher)

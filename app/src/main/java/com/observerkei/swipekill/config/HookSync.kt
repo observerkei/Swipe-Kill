@@ -6,8 +6,9 @@ import com.observerkei.swipekill.util.Logger
 
 /**
  * APK -> hook: "pull my applied config now".
- * Sent when the app starts and after every Apply. The hook never queries the APK on its own,
- * so a stopped or killed APK is never started just to read the config.
+ * Sent by the first refresh when the screen opens, by every pull-to-refresh and after every Apply.
+ * The hook never queries the APK on its own, so a stopped or killed APK is never started just
+ * to read the config.
  */
 object HookSync {
 

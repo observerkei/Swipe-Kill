@@ -54,8 +54,7 @@ the Recents list.
   `BLACKLIST` → kill only apps in the list. System apps are always protected (`SystemAppGuard`).
 - `RootKillExecutor`: calls `IActivityManager.forceStopPackage` inside `system_server` (no su
   needed). `su` is only a fallback and normally unavailable there.
-- The module may kill itself. The kill-count notify to its own provider is skipped for it, because
-  that call would start the process that was just stopped.
+- The module may kill itself. Nothing is sent to the APK after a kill, so it stays stopped.
 
 ### Configuration
 
@@ -68,8 +67,8 @@ The UI edits a **draft**; the hook only ever uses the **applied** snapshot.
   version, together with a snapshot of kill counts.
 - The hook keeps the config in memory (`HookRuntimeState`) and in `/data/misc/com.observerkei.swipekill/swipekill_config.json`
   (restored at boot). Kill decisions only read memory: the APK is never started to read the config.
-- The APK asks the hook to reload with a broadcast (`HookSync`, signature permission) at app start and
-  after every Apply. `ConfigSync` (registered inside `system_server`) then reads the applied snapshot
+- The APK asks the hook to reload with a broadcast (`HookSync`, signature permission) in every refresh
+  (first one when the screen opens, then each pull-to-refresh) and after every Apply. `ConfigSync` (registered inside `system_server`) then reads the applied snapshot
   from `ConfigProvider` once, saves it and mirrors its kill counts back into the running APK. Only if
   nothing was ever saved, the first kill decision reads the provider once.
 - Pull-to-refresh makes the hook side win: the applied snapshot overwrites the draft, so the list,
@@ -80,9 +79,9 @@ The UI edits a **draft**; the hook only ever uses the **applied** snapshot.
 
 ### Kill counts
 
-Counted in `HookRuntimeState` (memory, lost on reboot, the hook is the source of truth). After each kill
-the hook inserts into `KillStatsProvider`, which fills the app's in-memory `KillStatsStore` for the
-badge in the list; on every sync the hook sends all counts again.
+Counted in `HookRuntimeState` (memory, lost on reboot, the hook is the source of truth). A kill never
+touches the APK, so a stopped APK stays stopped. When the APK asks for a sync (refresh, Apply) the hook inserts all counts into `KillStatsProvider`, which fills the app's in-memory
+`KillStatsStore` for the badge in the list.
 
 ### App list (`ui/`, `data/`)
 

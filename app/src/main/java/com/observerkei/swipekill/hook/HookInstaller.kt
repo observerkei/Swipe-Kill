@@ -14,8 +14,6 @@ object HookInstaller {
     @Volatile
     private var installed = false
 
-    private const val OWN_PACKAGE = "com.observerkei.swipekill"
-
     private val STATS_URI: Uri =
         Uri.parse("content://com.observerkei.swipekill.stats/kill")
 
@@ -54,11 +52,9 @@ object HookInstaller {
                 }
                 val ok = RootKillExecutor.kill(task.packageName, task.pid, task.userId)
                 if (ok) {
-                    val count = HookRuntimeState.incrementKillCount(task.packageName)
-                    // Notifying our own provider would start the process we just killed
-                    if (task.packageName != OWN_PACKAGE) {
-                        notifyAppKillCount(task.packageName, count, classLoader)
-                    }
+                    // Memory only: touching the APK's provider here would start its process.
+                    // The APK gets the counts when it asks for a sync (app start / pull-to-refresh).
+                    HookRuntimeState.incrementKillCount(task.packageName)
                 }
             }
         )
